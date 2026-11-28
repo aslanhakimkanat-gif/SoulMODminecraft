@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "souldodge",
+  "version": "${version}",
+  "name": "SOUL Dodge",
+  "description": "Когда моб бьёт вас, увернитесь сердечком от снарядов, чтобы не получить урон.",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.example.souldodge.SoulMod"],
+    "client": ["com.example.souldodge.SoulClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
