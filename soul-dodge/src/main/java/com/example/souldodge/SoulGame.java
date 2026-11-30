@@ -12,6 +12,9 @@ public final class SoulGame {
     public static final float ATTACK_TIME = 6.0f;     // сколько надо продержаться, сек
     public static final float SOUL_HALF = 3;
     public static final int MAX_HEAL = 3;             // зелёных снарядов за один бой
+    public static final int BIG_WALL_HP = 3;          // выстрелов на большую стену
+    private static final float SHOT_SPEED = 220;
+    private static final float SHOT_COOLDOWN = 0.25f;
 
     private static final float SPEED = 85;
     private static final float ORANGE_SPEED = 75;
@@ -24,11 +27,12 @@ public final class SoulGame {
     private static final float[] LINES = {28, 55, 82};
     public static final float SHIELD_RADIUS = 13;
 
-    public enum Soul { RED, BLUE, GREEN, ORANGE, PURPLE }
+    public enum Soul { RED, BLUE, GREEN, ORANGE, PURPLE, YELLOW }
 
     public enum Attack {
         AIMED(Soul.RED), RAIN(Soul.RED), WAVES(Soul.RED), COLOR_BARS(Soul.RED),
-        HURDLES(Soul.BLUE), SHIELD(Soul.GREEN), BREAKTHROUGH(Soul.ORANGE), LINES(Soul.PURPLE);
+        HURDLES(Soul.BLUE), SHIELD(Soul.GREEN), BREAKTHROUGH(Soul.ORANGE), LINES(Soul.PURPLE),
+        SHOOTING(Soul.YELLOW);
 
         public final Soul soul;
 
@@ -40,7 +44,7 @@ public final class SoulGame {
     /**
      * WHITE ранит всегда. STILL (синий) ранит, если двигаться.
      * MOVE (оранжевый) ранит, если стоять. HEAL лечит.
-     * WALL ломается только рывком. ARROW отбивается щитом.
+     * WALL ломается рывком (оранжевая душа) или выстрелами (жёлтая). ARROW отбивается щитом.
      */
     public enum Kind { WHITE, STILL, MOVE, HEAL, WALL, ARROW }
 
@@ -53,6 +57,7 @@ public final class SoulGame {
         public float x, y;
         public final float vx, vy;
         public int side;
+        public int hp = 1; // сколько выстрелов выдержит стена
 
         Bullet(Kind kind, float x, float y, float w, float h, float vx, float vy) {
             this.kind = kind;
@@ -62,6 +67,17 @@ public final class SoulGame {
             this.h = h;
             this.vx = vx;
             this.vy = vy;
+        }
+    }
+
+    /** Выстрел жёлтой души, летит вправо. */
+    public static final class Shot {
+        public float x;
+        public final float y;
+
+        Shot(float x, float y) {
+            this.x = x;
+            this.y = y;
         }
     }
 
@@ -79,6 +95,7 @@ public final class SoulGame {
     public int shield = UP;
     public int healed;
     public final List<Bullet> bullets = new ArrayList<>();
+    public final List<Shot> shots = new ArrayList<>();
 
     private final Random random;
     private final boolean fromLeft;
@@ -95,6 +112,7 @@ public final class SoulGame {
     private float dashWait;
     private float dashX = 1;
     private float dashY;
+    private float shotWait;
     private int line = 1;
 
     public SoulGame(Random random) {
@@ -171,6 +189,8 @@ public final class SoulGame {
             spawn();
         }
 
+        updateShots(dt);
+
         for (int i = bullets.size() - 1; i >= 0; i--) {
             Bullet b = bullets.get(i);
             b.x += b.vx * dt;
@@ -213,6 +233,15 @@ public final class SoulGame {
         int dy = (in.down ? 1 : 0) - (in.up ? 1 : 0);
         switch (soul) {
             case RED -> free(dt, dx, dy, SPEED);
+            case YELLOW -> {
+                free(dt, dx, dy, SPEED);
+                shotWait -= dt;
+                // Можно держать кнопку: выстрелы идут очередью.
+                if (in.action && shotWait <= 0) {
+                    shots.add(new Shot(soulX + 5, soulY));
+                    shotWait = SHOT_COOLDOWN;
+                }
+            }
             case ORANGE -> {
                 dashWait -= dt;
                 if (in.action && !previous.action && dashWait <= 0) {
@@ -267,6 +296,31 @@ public final class SoulGame {
                 if (in.right && !previous.right) shield = RIGHT;
                 if (in.down && !previous.down) shield = DOWN;
                 if (in.left && !previous.left) shield = LEFT;
+            }
+        }
+    }
+
+    private void updateShots(float dt) {
+        for (int i = shots.size() - 1; i >= 0; i--) {
+            Shot shot = shots.get(i);
+            shot.x += SHOT_SPEED * dt;
+            Bullet target = null;
+            for (Bullet b : bullets) {
+                // Стену можно подбить, только когда она уже видна в рамке.
+                if (b.kind == Kind.WALL && b.x - b.w / 2 < WIDTH
+                        && Math.abs(b.x - shot.x) < b.w / 2 + 3
+                        && Math.abs(b.y - shot.y) < b.h / 2 + 1.5f
+                        && (target == null || b.x < target.x)) {
+                    target = b;
+                }
+            }
+            if (target != null) {
+                if (--target.hp <= 0) {
+                    bullets.remove(target);
+                }
+                shots.remove(i);
+            } else if (shot.x > WIDTH + 5) {
+                shots.remove(i);
             }
         }
     }
@@ -349,6 +403,20 @@ public final class SoulGame {
                     nextExtra += 0.8f;
                     bullets.add(new Bullet(Kind.WHITE, 5 + random.nextFloat() * (WIDTH - 10), -4,
                             5, 5, 0, 42));
+                }
+            }
+            case SHOOTING -> {
+                // Каждый третий снаряд: большая стена, остальные: маленькие.
+                if (due(0.8f)) {
+                    if (spawned % 3 == 0) {
+                        Bullet wall = new Bullet(Kind.WALL, WIDTH + 6, HEIGHT / 2, 8, HEIGHT, -45, 0);
+                        wall.hp = BIG_WALL_HP;
+                        bullets.add(wall);
+                    } else {
+                        // Маленькая стена появляется примерно напротив сердца.
+                        float y = Math.max(10, Math.min(HEIGHT - 10, soulY + random.nextInt(41) - 20));
+                        bullets.add(new Bullet(Kind.WALL, WIDTH + 6, y, 7, 20, -55, 0));
+                    }
                 }
             }
             case LINES -> {

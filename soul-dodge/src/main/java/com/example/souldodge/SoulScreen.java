@@ -136,6 +136,11 @@ public class SoulScreen extends Screen {
             }
         }
         drawBullets(context, x, y);
+        for (SoulGame.Shot shot : game.shots) {
+            int sx = x + Math.round(shot.x);
+            int sy = y + Math.round(shot.y);
+            context.fill(sx - 3, sy - 1, sx + 3, sy + 1, 0xFFFFEE30);
+        }
 
         int hx = x + Math.round(game.soulX);
         int hy = y + Math.round(game.soulY);
@@ -183,7 +188,8 @@ public class SoulScreen extends Screen {
                 case STILL -> 0xFF30C8FF;
                 case MOVE -> 0xFFFF9020;
                 case HEAL -> 0xFF30E050;
-                case WALL -> 0xFF2850D0;
+                // Повреждённая большая стена светлеет.
+                case WALL -> b.hp == 2 ? 0xFF4878E8 : b.hp == 1 && b.w > 7 ? 0xFF78A8FF : 0xFF2850D0;
             };
             context.fill(left, top, right, bottom, color);
             if (b.kind == SoulGame.Kind.WALL) {
@@ -225,6 +231,7 @@ public class SoulScreen extends Screen {
             case GREEN -> 0xFF20D040;
             case ORANGE -> 0xFFFF9020;
             case PURPLE -> 0xFFB040E0;
+            case YELLOW -> 0xFFFFEE30;
         };
     }
 
@@ -235,6 +242,7 @@ public class SoulScreen extends Screen {
             case GREEN -> "Зелёная душа";
             case ORANGE -> "Оранжевая душа";
             case PURPLE -> "Фиолетовая душа";
+            case YELLOW -> "Жёлтая душа";
         };
     }
 
@@ -245,6 +253,7 @@ public class SoulScreen extends Screen {
             case GREEN -> "WASD: повернуть щит";
             case ORANGE -> "WASD: летать, Z/Enter: рывок";
             case PURPLE -> "A/D: по линии, W/S: сменить линию";
+            case YELLOW -> "WASD: летать, Z/Enter: стрелять";
         };
     }
 
@@ -256,6 +265,7 @@ public class SoulScreen extends Screen {
             case SHIELD -> "Отбивай стрелы щитом";
             case AIMED, RAIN, LINES -> "Зелёные лечат";
             case WAVES -> "Пролетай в проходы";
+            case SHOOTING -> "Расстреливай синие стены";
         };
     }
 }
