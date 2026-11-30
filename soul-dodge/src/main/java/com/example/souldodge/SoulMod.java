@@ -23,7 +23,7 @@ import java.util.UUID;
 public class SoulMod implements ModInitializer {
     public static final String MOD_ID = "souldodge";
 
-    private static final int TIMEOUT_TICKS = 200; // нет ответа 10 секунд = попадание
+    private static final int TIMEOUT_TICKS = 300; // нет ответа 15 секунд = попадание
     private static final int GRACE_TICKS = 30;    // передышка после мини-игры
 
     private record Fight(int id, ServerPlayerEntity player, DamageSource source, float amount, int deadline) {}
@@ -43,6 +43,11 @@ public class SoulMod implements ModInitializer {
         ServerPlayNetworking.registerGlobalReceiver(ResultPayload.ID, (payload, context) -> {
             Fight fight = fights.get(context.player().getUuid());
             if (fight != null && fight.id() == payload.fightId()) {
+                // Зелёные снаряды лечат: не больше MAX_HEAL единиц за бой.
+                int healed = Math.max(0, Math.min(SoulGame.MAX_HEAL, payload.healed()));
+                if (healed > 0 && context.player().isAlive()) {
+                    context.player().heal(healed);
+                }
                 finish(fight, payload.hit(), context.player().getServer());
             }
         });
